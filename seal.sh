@@ -20,6 +20,15 @@ if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
   exit 2
 fi
 
+witness_url=${MLOLA_WITNESS_URL:-}
+attest=${MLOLA_ATTEST:-false}
+# Whether $version is at least $1 (exact x.y.z).
+at_least() { [[ $(printf '%s\n%s\n' "$1" "${version%%-*}" | sort -V | head -n1) == "$1" ]]; }
+if [[ -n $witness_url || $attest == true ]] && ! at_least 0.21.0; then
+  echo "::error::witness-url and attest need @mlola/browser-cli 0.21.0 or later (version is $version)"
+  exit 2
+fi
+
 cli_dir="$tmp/mlola-cli-$version"
 mlola=${MLOLA_BIN:-"$cli_dir/node_modules/.bin/mlola"}
 if [[ -z ${MLOLA_BIN:-} && ! -x $mlola ]]; then
@@ -35,7 +44,11 @@ signing=true
 if [[ -z ${MLOLA_RECEIPT_KEY:-} ]]; then
   signing=false
   echo "::warning::no MLOLA_RECEIPT_KEY: the proofs are checked but stay unsigned (pull requests from forks get no secrets)"
+  # Only the key holder can say it witnessed: without a key there is no witness.
+  [[ -n $witness_url ]] && echo "::warning::no MLOLA_RECEIPT_KEY: nothing is witnessed, the proofs are the prove job's own"
 fi
+witnessing=false
+[[ $signing == true && -n $witness_url ]] && witnessing=true
 
 shopt -s nullglob
 # shellcheck disable=SC2206  # the glob is meant to expand
@@ -49,6 +62,7 @@ fi
 worst=0          # 0 proven, 3 not proven yet, 1 not proven, 2 not sound or missing
 auto_merge=true
 signed=$signing
+witnessed=$witnessing
 for contract in "${files[@]}"; do
   name=$(basename "$contract" .json)
   proof="$out/$name/proof.json"
@@ -63,14 +77,30 @@ for contract in "${files[@]}"; do
   pin=(--contract "$contract")
   [[ -n $commit ]] && pin+=(--commit "$commit")
 
-  if [[ $signing == true ]]; then
+  check_flags=()
+  if [[ $witnessing == true ]]; then
+    # The API and browser checks are made again here, against the deployment, then signed.
+    witness=(--witness "$witness_url")
+    [[ -n ${MLOLA_WITNESS_COMMIT_PATH:-} ]] && witness+=(--commit-path "$MLOLA_WITNESS_COMMIT_PATH")
+    [[ -n ${MLOLA_WITNESS_STORAGE_STATE:-} ]] && witness+=(--storage-state "$MLOLA_WITNESS_STORAGE_STATE")
+    "$mlola" receipt seal "$proof" "${pin[@]}" "${witness[@]}"
+    if [[ $? -gt 1 ]]; then
+      echo "::error::$name: the proof was not witnessed, nor sealed (see above)"
+      signed=false
+      witnessed=false
+    fi
+    check_flags+=(--witnessed)
+  elif [[ $signing == true ]]; then
     if ! "$mlola" receipt seal "$proof" "${pin[@]}"; then
       echo "::error::$name: the proof was not sealed (see above)"
       signed=false
     fi
   fi
+  if [[ $attest == true && $signing == true ]]; then
+    "$mlola" receipt attest "$proof" || echo "::warning::$name: no attestation written (see above)"
+  fi
 
-  "$mlola" receipt check "$proof" "${pin[@]}"
+  "$mlola" receipt check "$proof" "${pin[@]}" ${check_flags[@]+"${check_flags[@]}"}
   status=$?
   if [[ $status -ne 0 && $status -ne 1 ]]; then
     echo "::error::$name: the proof is not sound (see above)"
@@ -109,9 +139,10 @@ if [[ -n ${GITHUB_OUTPUT:-} ]]; then
     echo "verdict=$verdict"
     echo "auto-merge=$auto_merge"
     echo "signed=$signed"
+    echo "witnessed=$witnessed"
     echo "proof-dir=$out"
     echo "comment-file=$comment_file"
   } >>"$GITHUB_OUTPUT"
 fi
-echo "verdict: $verdict · auto-merge: $auto_merge · signed: $signed · proofs in $out/"
+echo "verdict: $verdict · auto-merge: $auto_merge · signed: $signed · witnessed: $witnessed · proofs in $out/"
 exit $worst
