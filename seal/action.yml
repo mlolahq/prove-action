@@ -81,6 +81,9 @@ runs:
         persist-credentials: false
 
     - name: Download the proofs
+      id: download
+      # A missing artifact is reported by the next step, on the pull request too.
+      continue-on-error: true
       uses: actions/download-artifact@v4
       with:
         name: ${{ inputs.artifact-name }}
@@ -100,6 +103,8 @@ runs:
         MLOLA_WITNESS_COMMIT_PATH: ${{ inputs.witness-commit-path }}
         MLOLA_WITNESS_STORAGE_STATE: ${{ inputs.witness-storage-state }}
         MLOLA_ATTEST: ${{ inputs.attest }}
+        MLOLA_DOWNLOAD: ${{ steps.download.outcome }}
+        MLOLA_ARTIFACT: ${{ inputs.artifact-name }}
       run: bash "$GITHUB_ACTION_PATH/../seal.sh"
 
     - name: Comment on the pull request

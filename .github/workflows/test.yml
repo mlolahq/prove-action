@@ -78,3 +78,25 @@ jobs:
         run: |
           sed -i 's/"verdict": "failed"/"verdict": "verified"/; s/"reason": "/"reason": "edited /' "$PROOF_DIR/CR-1/proof.json"
           if npx -y -p @mlola/browser-cli@0.20.0 mlola receipt check "$PROOF_DIR/CR-1/proof.json"; then exit 1; fi
+
+  # A prove job that wrote nothing: the seal says so, and does not pass.
+  seal-without-proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seal an artifact no job uploaded
+        id: seal
+        continue-on-error: true
+        uses: ./seal
+        with:
+          contracts: test/contracts/*.json
+          artifact-name: mlola-proof-never-uploaded
+          checkout: false
+          comment: false
+      - name: The verdict is not proven
+        env:
+          OUTCOME: ${{ steps.seal.outcome }}
+          VERDICT: ${{ steps.seal.outputs.verdict }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$VERDICT" = not-proven
