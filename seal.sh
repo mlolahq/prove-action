@@ -20,6 +20,43 @@ if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
   exit 2
 fi
 
+# Writes the verdict, the summary and the outputs, and exits with the status.
+finish() {
+  case $worst in
+    0) verdict=proven ;;
+    3) verdict=not-proven-yet ;;
+    *) verdict=not-proven ;;
+  esac
+  if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then cat "$comment_file" >>"$GITHUB_STEP_SUMMARY"; fi
+  if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    {
+      echo "verdict=$verdict"
+      echo "auto-merge=$auto_merge"
+      echo "signed=$signed"
+      echo "proof-dir=$out"
+      echo "comment-file=$comment_file"
+    } >>"$GITHUB_OUTPUT"
+  fi
+  echo "verdict: $verdict · auto-merge: $auto_merge · signed: $signed · proofs in $out/"
+  exit $worst
+}
+
+worst=0          # 0 proven, 3 not proven yet, 1 not proven, 2 not sound or missing
+auto_merge=true
+signed=false
+
+# No artifact at all: the prove job stopped before it wrote any proof. Say that,
+# on the pull request too, rather than leave a download error as the only trace.
+if [[ ${MLOLA_DOWNLOAD:-success} == failure ]]; then
+  artifact=${MLOLA_ARTIFACT:-mlola-proof}
+  echo "::error::no proofs: the prove job uploaded no \"$artifact\" artifact, so it stopped before writing any. Its log says why (a contract the CLI could not read, a CLI it could not install, or an earlier step that failed)."
+  # shellcheck disable=SC2016  # the backticks are Markdown
+  printf '### No proofs\n\nThe prove job uploaded no `%s` artifact: it stopped before writing any proof. Its log in this run says why, for example a contract the CLI could not read (a `mlola.contract/2` contract needs @mlola/browser-cli 0.20 or later) or a CLI it could not install.\n\n' "$artifact" >>"$comment_file"
+  worst=2
+  auto_merge=false
+  finish
+fi
+
 cli_dir="$tmp/mlola-cli-$version"
 mlola=${MLOLA_BIN:-"$cli_dir/node_modules/.bin/mlola"}
 if [[ -z ${MLOLA_BIN:-} && ! -x $mlola ]]; then
@@ -46,8 +83,6 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 2
 fi
 
-worst=0          # 0 proven, 3 not proven yet, 1 not proven, 2 not sound or missing
-auto_merge=true
 signed=$signing
 for contract in "${files[@]}"; do
   name=$(basename "$contract" .json)
@@ -97,21 +132,4 @@ if [[ ${MLOLA_REQUIRE_AUTO_MERGE:-false} == true && $worst -eq 0 && $auto_merge 
   worst=3
 fi
 
-case $worst in
-  0) verdict=proven ;;
-  3) verdict=not-proven-yet ;;
-  *) verdict=not-proven ;;
-esac
-
-if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then cat "$comment_file" >>"$GITHUB_STEP_SUMMARY"; fi
-if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-  {
-    echo "verdict=$verdict"
-    echo "auto-merge=$auto_merge"
-    echo "signed=$signed"
-    echo "proof-dir=$out"
-    echo "comment-file=$comment_file"
-  } >>"$GITHUB_OUTPUT"
-fi
-echo "verdict: $verdict · auto-merge: $auto_merge · signed: $signed · proofs in $out/"
-exit $worst
+finish
