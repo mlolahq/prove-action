@@ -111,7 +111,7 @@ is the gate.
 | `upload` | `true` | Keep the proofs as a workflow artifact. |
 | `artifact-name` | `mlola-proof` | The name of that artifact. |
 | `out` | `proof` | Where the proofs are written. |
-| `version` | `0.20.0` | The `@mlola/browser-cli` version, exact. |
+| `version` | `0.21.0` | The `@mlola/browser-cli` version, exact. |
 | `github-token` | the job's token | The token used to post the comment. |
 
 ## Outputs
@@ -142,7 +142,7 @@ app was not reachable, or a test was skipped.
 | `witness-commit-path` | none | A path where the deployment says which commit it runs (a version endpoint). It must be `commit`, or nothing is signed. |
 | `witness-storage-state` | none | A Playwright storage state file for pages behind sign-in, made in the `seal` job. |
 | `attest` | `false` | Also write each sealed proof as an in-toto attestation (`proof.intoto.json`, a DSSE envelope). Needs the key and CLI 0.21.0 or later. |
-| `version` | `0.20.0` | The `@mlola/browser-cli` version, exact: the prove job's or later. A 0.19 seal cannot read the `mlola.proof/3` proofs 0.20 makes. |
+| `version` | `0.21.0` | The `@mlola/browser-cli` version, exact: the prove job's or later. A 0.19 seal cannot read the `mlola.proof/3` proofs 0.20 makes. |
 | `github-token` | the job's token | The token used to post the comment. |
 
 | Output | Meaning |
