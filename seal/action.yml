@@ -32,6 +32,21 @@ inputs:
   comment:
     description: Post the proofs, as checked here, on the pull request.
     default: "true"
+  witness-url:
+    description: >-
+      A deployment of this change (a preview URL). Before signing, this job sends every API check and opens
+      every browser check again itself, there and only there, so that evidence never passed through the job
+      that ran the change's code (trust model T13). Needs the signing key and @mlola/browser-cli 0.21.0 or later.
+    default: ""
+  witness-commit-path:
+    description: A path on the deployment that answers with the commit it runs (a version endpoint). The answer must be `commit`, or nothing is signed.
+    default: ""
+  witness-storage-state:
+    description: A Playwright storage state file, for pages behind sign-in. Made in this job, never by the prove job.
+    default: ""
+  attest:
+    description: Also write each sealed proof as an in-toto attestation (proof.intoto.json, a DSSE envelope). Needs the signing key and @mlola/browser-cli 0.21.0 or later.
+    default: "false"
   version:
     description: The @mlola/browser-cli version, exact; the prove job's or later (0.19 cannot read proofs 0.20 makes).
     default: "0.20.0"
@@ -49,6 +64,9 @@ outputs:
   signed:
     description: true when every proof was signed here (false without a key, as on pull requests from forks).
     value: ${{ steps.seal.outputs.signed }}
+  witnessed:
+    description: true when every proof's API and browser evidence was gathered here, against witness-url.
+    value: ${{ steps.seal.outputs.witnessed }}
   proof-dir:
     description: Where the sealed proofs are.
     value: ${{ steps.seal.outputs.proof-dir }}
@@ -81,6 +99,10 @@ runs:
         MLOLA_COMMIT: ${{ inputs.commit }}
         MLOLA_REQUIRE_AUTO_MERGE: ${{ inputs.require-auto-merge }}
         MLOLA_CLI_VERSION: ${{ inputs.version }}
+        MLOLA_WITNESS_URL: ${{ inputs.witness-url }}
+        MLOLA_WITNESS_COMMIT_PATH: ${{ inputs.witness-commit-path }}
+        MLOLA_WITNESS_STORAGE_STATE: ${{ inputs.witness-storage-state }}
+        MLOLA_ATTEST: ${{ inputs.attest }}
         MLOLA_DOWNLOAD: ${{ steps.download.outcome }}
         MLOLA_ARTIFACT: ${{ inputs.artifact-name }}
       run: bash "$GITHUB_ACTION_PATH/../seal.sh"

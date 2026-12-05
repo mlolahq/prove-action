@@ -138,6 +138,10 @@ app was not reachable, or a test was skipped.
 | `require-auto-merge` | `false` | Fail unless every contract is proven with nothing left for a person. |
 | `checkout` | `true` | Check out the repository for its contracts. Files are read; nothing is run. |
 | `comment` | `true` | Post the proofs on the pull request. |
+| `witness-url` | none | A deployment of this change (a preview URL). Before signing, `seal` sends every API check and opens every browser check again itself, there and only there. See [Witnessed against a deployment](#witnessed-against-a-deployment). Needs the key and CLI 0.21.0 or later. |
+| `witness-commit-path` | none | A path where the deployment says which commit it runs (a version endpoint). It must be `commit`, or nothing is signed. |
+| `witness-storage-state` | none | A Playwright storage state file for pages behind sign-in, made in the `seal` job. |
+| `attest` | `false` | Also write each sealed proof as an in-toto attestation (`proof.intoto.json`, a DSSE envelope). Needs the key and CLI 0.21.0 or later. |
 | `version` | `0.20.0` | The `@mlola/browser-cli` version, exact: the prove job's or later. A 0.19 seal cannot read the `mlola.proof/3` proofs 0.20 makes. |
 | `github-token` | the job's token | The token used to post the comment. |
 
@@ -146,6 +150,7 @@ app was not reachable, or a test was skipped.
 | `verdict` | `proven`, `not-proven` or `not-proven-yet`, from the proofs as checked here. |
 | `auto-merge` | `true` when every contract is proven with nothing left for a person. |
 | `signed` | `true` when every proof was signed here. |
+| `witnessed` | `true` when every proof's API and browser evidence was gathered here, against `witness-url`. |
 | `proof-dir` | Where the sealed proofs are. |
 
 To merge by itself when nothing is left for a person, decide it in `seal`,
@@ -159,6 +164,28 @@ from the proofs it checked (give the job `contents: write` and
         run: gh pr merge --auto --squash "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}"
         env: { GH_TOKEN: "${{ github.token }}" }
 ```
+
+## Witnessed against a deployment
+
+`seal` checks each proof before it signs it, but the proof's observations
+were made in `prove`, a job that runs the change's code; that code could
+write a consistent, false proof. When each pull request gets a preview
+deployment, `seal` can gather the API and browser evidence again itself:
+
+```yaml
+      - uses: mlolahq/prove-action/seal@v1
+        with:
+          version: 0.21.0
+          witness-url: ${{ needs.deploy.outputs.preview-url }}
+          witness-commit-path: /version        # answers with the commit it runs
+```
+
+The proofs become `mlola.proof/4`, with each API and browser item marked
+witnessed, and are checked with `--witnessed`. Test results cannot be
+gathered again: they stay as `prove` recorded them. Without the key (pull
+requests from forks) nothing is witnessed, and the job says so. What this
+covers and what stays open is in the
+[trust model](https://github.com/mlolahq/browser-runtime/blob/main/docs/trust-model.md) (T13, T15).
 
 ## Signing
 
