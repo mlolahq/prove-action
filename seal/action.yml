@@ -49,7 +49,7 @@ inputs:
     default: "false"
   version:
     description: The @mlola/browser-cli version, exact; the prove job's or later (0.19 cannot read proofs 0.20 makes).
-    default: "0.21.0"
+    default: "0.22.0"
   github-token:
     description: The token used to post the comment.
     default: ${{ github.token }}
